@@ -1,0 +1,50 @@
+name: poc
+
+# Proves fork-only environment gating as a replacement for the `verified` label.
+# Runs in the base-repo context (pull_request_target) so the workflow that runs
+# is always THIS file on main, never the PR's copy.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: poc-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  # Always runs (no environment). Evidence of what the conditional resolves to.
+  context:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show fork context
+        env:
+          IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          RESOLVED_ENV: ${{ github.event.pull_request.head.repo.fork && 'fork-ci' || '(none)' }}
+        run: |
+          echo "is_fork=$IS_FORK"
+          echo "head_repo=$HEAD_REPO"
+          echo "resolved_env=$RESOLVED_ENV"
+
+  # Fork -> environment 'fork-ci' (gated). Same-repo -> '' (no gate, runs free).
+  # 3-shard matrix to prove a single approval releases the whole matrix at once.
+  gated:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.pull_request.head.repo.fork && 'fork-ci' || '' }}
+    strategy:
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Gated step
+        run: echo "gated shard ${{ matrix.shard }} for ${{ github.event.pull_request.head.repo.full_name }}"
+
+  # Second job on the SAME environment: one approval should release this too.
+  gated-second:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.pull_request.head.repo.fork && 'fork-ci' || '' }}
+    steps:
+      - name: Second gated step
+        run: echo "second gated job (same env) running"
