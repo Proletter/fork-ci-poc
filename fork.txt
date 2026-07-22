@@ -1,1 +1,1 @@
-external fork PR probe - commit A (benign)
+external fork PR probe - commit B (pushed after approval)
